@@ -10,7 +10,7 @@ from contextlib import suppress
 from enum import IntEnum
 from hashlib import blake2b
 from itertools import chain
-from typing import TYPE_CHECKING, NoReturn, Self, TypeVar, Union, cast
+from typing import TYPE_CHECKING, ClassVar, NoReturn, Self, TypeVar, Union, cast
 from weakref import WeakValueDictionary
 
 import claripy
@@ -126,7 +126,7 @@ class Base:
         "variables",
     ]
 
-    _hash_cache: WeakValueDictionary[int, Base] = WeakValueDictionary()
+    _hash_cache: ClassVar[WeakValueDictionary[int, Base]] = WeakValueDictionary()
 
     def __new__(  # pylint:disable=redefined-builtin
         cls: type[Base],
@@ -168,15 +168,6 @@ class Base:
 
         if symbolic is None:
             symbolic = any(a.symbolic for a in b_args)
-        if variables is None:
-            variables = frozenset(chain.from_iterable(a.variables for a in b_args))
-        if errored is None:
-            errored = set(chain.from_iterable(a._errored for a in b_args))
-        arg_max_depth = max((a.depth for a in b_args), default=0)
-
-        if add_variables:
-            variables = frozenset.union(variables, add_variables)
-
         if not symbolic and op not in operations.leaf_operations:
             with suppress(BackendError):
                 r = operations._handle_annotations(
@@ -198,8 +189,16 @@ class Base:
         hash_ = Base._calc_hash(op, a_args, annotations, length)
         self = cls._hash_cache.get(hash_, None)
         if self is None:
+            # These are only stored on newly created ASTs, so compute them after the hashcons lookup
+            if variables is None:
+                variables = frozenset(chain.from_iterable(a.variables for a in b_args))
+            if errored is None:
+                errored = set(chain.from_iterable(a._errored for a in b_args))
+            if add_variables:
+                variables = frozenset.union(variables, add_variables)
+            depth = max((a.depth for a in b_args), default=0) + 1
+
             self = super().__new__(cls)
-            depth = arg_max_depth + 1
             self.__a_init__(
                 op,
                 a_args,
@@ -395,11 +394,21 @@ class Base:
         :return:            The serialized bytestring.
         """
 
-        serialized_args = b"".join(b"<" + Base._arg_serialize(a) + b">" for a in args)
-        serialized_annotations = b"".join(b"(" + Base._arg_serialize(a) + b")" for a in annotations)
-        serialized_length = b"" if length is None else length.to_bytes(8, "little", signed=False)
-
-        return b"{" + op.encode() + serialized_args + serialized_annotations + serialized_length + b"}"
+        # Collect the pieces in a list and join them once, avoiding intermediate concatenations.
+        # AST arguments serialize directly to their 8-byte hash.
+        parts = [b"{", op.encode()]
+        for a in args:
+            if isinstance(a, Base):
+                parts.append(b"<")
+                parts.append(a._hash.to_bytes(8, "little", signed=False))
+                parts.append(b">")
+            else:
+                parts.append(b"<" + Base._arg_serialize(a) + b">")
+        parts.extend(b"(" + Base._arg_serialize(a) + b")" for a in annotations)
+        if length is not None:
+            parts.append(length.to_bytes(8, "little", signed=False))
+        parts.append(b"}")
+        return b"".join(parts)
 
     @staticmethod
     def _arg_serialize(arg: ArgType | Annotation) -> bytes:
