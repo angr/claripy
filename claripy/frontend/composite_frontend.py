@@ -30,11 +30,17 @@ class CompositeFrontend(ConstrainedFrontend):
     sets: one containing a==b and b==1, and the other containing c==4.
     """
 
-    def __init__(self, template_frontend, track=False, **kwargs):
+    def __init__(self, template_frontend, track=False, timeout=None, max_memory=None, **kwargs):
         super().__init__(**kwargs)
         self._solvers = {}
         self._unchecked_solvers = weakref.WeakSet()
         self._owned_solvers = weakref.WeakSet()
+        if timeout is not None or max_memory is not None:
+            template_frontend = template_frontend.blank_copy()
+            if timeout is not None:
+                template_frontend.timeout = timeout
+            if max_memory is not None:
+                template_frontend.max_memory = max_memory
         self._template_frontend = template_frontend
         self._unsat = False
         self._track = track

@@ -152,9 +152,9 @@ class SolverComposite(
 ):
     """SolverComposite is a frontend that composes multiple templated frontends."""
 
-    def __init__(self, template_solver=None, track=False, **kwargs):
+    def __init__(self, template_solver=None, track=False, timeout=None, max_memory=None, **kwargs):
         template_solver = SolverCompositeChild(track=track) if template_solver is None else template_solver
-        super().__init__(template_solver, track=track, **kwargs)
+        super().__init__(template_solver, track=track, timeout=timeout, max_memory=max_memory, **kwargs)
 
     def __repr__(self):
         return f"<SolverComposite {id(self):#x}, {len(self._solver_list)} children>"
