@@ -44,6 +44,13 @@ ALL_Z3_CONTEXTS = weakref.WeakSet()
 INT_STRING_CHUNK_SIZE: int | None = None  # will be updated later if we are on CPython 3.11+
 
 
+def _fpa_sign_ctype(fn: Any = z3.Z3_fpa_get_numeral_sign) -> Any:
+    try:
+        return fn.__defaults__[0].f.argtypes[2]._type_
+    except (AttributeError, IndexError, TypeError):
+        return ctypes.c_bool
+
+
 class SigintHandler:
     def __init__(self, prev):
         self.prev = prev
@@ -753,7 +760,7 @@ class BackendZ3(Backend):
             # TODO: do better than this
             fp_mantissa = float(z3.Z3_fpa_get_numeral_significand_string(ctx, ast))
             fp_exp = int(z3.Z3_fpa_get_numeral_exponent_string(ctx, ast, False))
-            fp_sign_c = ctypes.c_int()  # pylint: disable=no-value-for-parameter
+            fp_sign_c = _fpa_sign_ctype()()
             z3.Z3_fpa_get_numeral_sign(ctx, ast, ctypes.byref(fp_sign_c))
             fp_sign = -1 if fp_sign_c.value != 0 else 1
             return fp_sign * fp_mantissa * (2**fp_exp)
@@ -782,7 +789,7 @@ class BackendZ3(Backend):
             # TODO: do better than this
             fp_mantissa = int(z3.Z3_fpa_get_numeral_significand_string(ctx, ast))
             fp_exp = int(z3.Z3_fpa_get_numeral_exponent_string(ctx, ast, True))
-            fp_sign_c = ctypes.c_int()  # pylint: disable=no-value-for-parameter
+            fp_sign_c = _fpa_sign_ctype()()
             z3.Z3_fpa_get_numeral_sign(ctx, ast, ctypes.byref(fp_sign_c))
             fp_sign = 1 if fp_sign_c.value != 0 else 0
         elif op_name == "MinusZero":
