@@ -10,7 +10,7 @@ from contextlib import suppress
 from enum import IntEnum
 from hashlib import blake2b
 from itertools import chain
-from typing import TYPE_CHECKING, NoReturn, Self, TypeVar, Union, cast
+from typing import TYPE_CHECKING, ClassVar, NoReturn, Self, TypeVar, Union, cast
 from weakref import WeakValueDictionary
 
 import claripy
@@ -126,7 +126,7 @@ class Base:
         "variables",
     ]
 
-    _hash_cache: WeakValueDictionary[int, Base] = WeakValueDictionary()
+    _hash_cache: ClassVar[WeakValueDictionary[int, Base]] = WeakValueDictionary()
 
     def __new__(  # pylint:disable=redefined-builtin
         cls: type[Base],
