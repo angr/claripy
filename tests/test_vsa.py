@@ -9,8 +9,10 @@ from claripy import VS
 from claripy.backends.backend_vsa import (
     BoolResult,
     DiscreteStridedIntervalSet,
+    FalseResult,
     MaybeResult,
     StridedInterval,
+    TrueResult,
 )
 
 
@@ -357,11 +359,68 @@ class TestVSAOperations(unittest.TestCase):  # pylint: disable=no-member functio
         assert self.is_equal(si_minus_3, claripy.SI(bits=32, stride=1, lower_bound=-300, upper_bound=300))
 
     def test_neg_invert(self):
-        # __neg__ / __invert__ / bitwise not
-        si_neg_1 = ~self.si1
-        assert self.is_equal(si_neg_1, claripy.BVV(-11, 32))
-        si_neg_2 = ~self.si_b
-        assert self.is_equal(si_neg_2, claripy.SI(bits=32, stride=2, lower_bound=-201, upper_bound=99))
+        # __invert__ / bitwise not
+        si_inv_1 = ~self.si1
+        assert self.is_equal(si_inv_1, claripy.BVV(-11, 32))
+        si_inv_2 = ~self.si_b
+        assert self.is_equal(si_inv_2, claripy.SI(bits=32, stride=2, lower_bound=-201, upper_bound=99))
+
+        # __neg__ / arithmetic two's complement negation
+        assert self.is_equal(-self.si1, claripy.BVV(-10, 32))
+        assert self.is_equal(-self.si_b, claripy.SI(bits=32, stride=2, lower_bound=-200, upper_bound=100))
+
+        si_zero = StridedInterval(bits=32, stride=0, lower_bound=0, upper_bound=0)
+        si_min = StridedInterval(bits=32, stride=0, lower_bound=0x80000000, upper_bound=0x80000000)
+        si_wrap = StridedInterval(bits=8, stride=2, lower_bound=0xFE, upper_bound=0x04)
+        si_empty = StridedInterval.empty(32)
+        si_top = StridedInterval.top(32)
+
+        assert (-si_zero).identical(si_zero)
+        assert (-si_min).identical(si_min)
+        assert (-si_wrap).identical(StridedInterval(bits=8, stride=2, lower_bound=0xFC, upper_bound=0x02))
+        assert (-si_empty).is_empty
+        assert si_empty.neg().is_empty
+        assert (-si_top).is_top
+
+        dsis = DiscreteStridedIntervalSet(
+            bits=32,
+            si_set={
+                StridedInterval(bits=32, stride=0, lower_bound=10, upper_bound=10),
+                StridedInterval(bits=32, stride=2, lower_bound=20, upper_bound=30),
+            },
+        )
+        expected_neg = DiscreteStridedIntervalSet(
+            bits=32,
+            si_set={
+                StridedInterval(bits=32, stride=0, lower_bound=-10, upper_bound=-10),
+                StridedInterval(bits=32, stride=2, lower_bound=-30, upper_bound=-20),
+            },
+        )
+        expected_inv = DiscreteStridedIntervalSet(
+            bits=32,
+            si_set={
+                StridedInterval(bits=32, stride=0, lower_bound=-11, upper_bound=-11),
+                StridedInterval(bits=32, stride=2, lower_bound=-31, upper_bound=-21),
+            },
+        )
+        assert (-dsis).identical(expected_neg)
+        assert (~dsis).identical(expected_inv)
+
+    def test_bool_result_abstract(self):
+        true_abs = claripy.backends.vsa._abstract(TrueResult())
+        false_abs = claripy.backends.vsa._abstract(FalseResult())
+        maybe_abs = claripy.backends.vsa._abstract(MaybeResult())
+
+        assert true_abs.is_true()
+        assert false_abs.is_false()
+        assert maybe_abs.op == "BoolS"
+        assert maybe_abs.symbolic
+        assert not maybe_abs.is_true()
+        assert not maybe_abs.is_false()
+
+        maybe_expr = claripy.backends.vsa.simplify(self.si_a == claripy.BVV(10, 32))
+        assert maybe_expr.op == "BoolS"
+        assert maybe_expr.symbolic
 
     def test_or_operations(self):
         # __or__ operations
