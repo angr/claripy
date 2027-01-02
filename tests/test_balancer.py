@@ -475,7 +475,7 @@ class TestConstraintToSI(unittest.TestCase):
 
         for expr in ((a - b) == rhs, (a - b) != rhs):
             with self.assertNoLogs("claripy.backends.backend_vsa.balancer", level="CRITICAL"):
-                aligned = claripy.backends.vsa.balancer.Balancer._align_truism(expr)
+                aligned = claripy.backends.backend_vsa.balancer.Balancer._align_truism(expr)
             assert aligned.op == expr.op
             assert aligned.args[0].op == "__add__"
             assert claripy.backends.vsa.identical(aligned.args[0], expr.args[0])
