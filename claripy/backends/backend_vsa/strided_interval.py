@@ -934,7 +934,7 @@ class StridedInterval:
         return self // other  # decline to involve floating point numbers at ALL
 
     def __neg__(self) -> StridedInterval:
-        return self.bitwise_not()
+        return self.neg()
 
     def __invert__(self) -> StridedInterval:
         return self.bitwise_not()
@@ -1659,7 +1659,10 @@ class StridedInterval:
         :return: 0 - self
         """
 
-        si = StridedInterval(bits=self.bits, stride=0, lower_bound=0, upper_bound=0).sub(self)
+        if self.is_empty:
+            si = StridedInterval.empty(self.bits)
+        else:
+            si = StridedInterval(bits=self.bits, stride=0, lower_bound=0, upper_bound=0).sub(self)
         si.uninitialized = self.uninitialized
         return si
 

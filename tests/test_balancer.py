@@ -466,6 +466,22 @@ class TestConstraintToSI(unittest.TestCase):
             claripy.SI(bits=32, stride=1, lower_bound=0, upper_bound=0xFFFFFFFE),
         )
 
+    def test_align_sub_preserves_vsa_semantics(self):
+        a = claripy.BVS("a", 64).annotate(claripy.annotation.StridedIntervalAnnotation(1, 10, 12))
+        b = claripy.BVS("b", 64).annotate(claripy.annotation.StridedIntervalAnnotation(1, 0, 100))
+        rhs = claripy.BVV(12, 64)
+
+        assert claripy.backends.vsa.identical(a - b, -b + a)
+
+        for expr in ((a - b) == rhs, (a - b) != rhs):
+            with self.assertNoLogs("claripy.backends.backend_vsa.balancer", level="CRITICAL"):
+                aligned = claripy.backends.backend_vsa.balancer.Balancer._align_truism(expr)
+            assert aligned.op == expr.op
+            assert aligned.args[0].op == "__add__"
+            assert claripy.backends.vsa.identical(aligned.args[0], expr.args[0])
+            assert claripy.backends.vsa.identical(aligned.args[1], expr.args[1])
+            assert claripy.backends.vsa.identical(aligned, expr)
+
     #     # TODO: Add some more insane test cases
 
 
